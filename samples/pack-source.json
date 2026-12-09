@@ -1,0 +1,62 @@
+[
+  {
+    "type": "open",
+    "batch": "CanFirst",
+    "source": "Board",
+    "at": "2026-12-04",
+    "version": 1
+  },
+  {
+    "type": "sample",
+    "booth": "Main",
+    "product": "Tea",
+    "origin": "Hill",
+    "lot": "T1",
+    "grams": 3000,
+    "labels": [
+      { "locale": "zh", "name": "山岚茶" },
+      { "locale": "en", "name": "Hill Tea" }
+    ]
+  },
+  {
+    "type": "seal",
+    "batch": "CanFirst",
+    "expected": 1
+  },
+  {
+    "type": "open",
+    "batch": "SecondArrival",
+    "source": "Board",
+    "at": "2026-12-09",
+    "version": 2
+  },
+  {
+    "type": "sample",
+    "booth": "Main",
+    "product": "Tea",
+    "origin": "Hill",
+    "lot": "T2",
+    "grams": 1200,
+    "labels": [
+      { "locale": "zh", "name": "山岚茶" },
+      { "locale": "en", "name": "Hill Tea" }
+    ]
+  },
+  {
+    "type": "sample",
+    "booth": "Main",
+    "product": "Tea",
+    "origin": "Hill",
+    "lot": "T3",
+    "grams": 700,
+    "labels": [
+      { "locale": "zh", "name": "山岚茶" },
+      { "locale": "en", "name": "Hill Tea" }
+    ]
+  },
+  {
+    "type": "seal",
+    "batch": "SecondArrival",
+    "expected": 2
+  }
+]

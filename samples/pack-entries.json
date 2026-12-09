@@ -1,0 +1,82 @@
+[
+  {
+    "type": "pack-open",
+    "id": "PackDesk-01",
+    "desk": "LabelDesk",
+    "source": "Board",
+    "at": "2026-12-09",
+    "version": 1
+  },
+  {
+    "type": "claim",
+    "id": "CL-01",
+    "at": "2026-12-09",
+    "source": "Board",
+    "booth": "Main",
+    "lot": "T1",
+    "grams": 1000,
+    "locale": "zh",
+    "name": "山岚茶"
+  },
+  {
+    "type": "split",
+    "id": "SP-01",
+    "at": "2026-12-09",
+    "parent": { "source": "Board", "booth": "Main", "lot": "T1" },
+    "packages": [
+      {
+        "id": "T1-A",
+        "booth": "Main",
+        "grams": 900,
+        "labels": [
+          { "locale": "zh", "name": "山岚茶" },
+          { "locale": "en", "name": "Hill Tea" }
+        ]
+      },
+      {
+        "id": "T1-B",
+        "booth": "Main",
+        "grams": 1100,
+        "labels": [
+          { "locale": "zh", "name": "山岚茶" },
+          { "locale": "en", "name": "Hill Tea" }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "merge",
+    "id": "MG-01",
+    "at": "2026-12-09",
+    "package": {
+      "id": "MH-01",
+      "booth": "Main",
+      "grams": 2100,
+      "check": "auto",
+      "components": [
+        { "source": "Board", "booth": "Main", "lot": "T1-A", "grams": 900 },
+        { "source": "Board", "booth": "Main", "lot": "T2", "grams": 1200 }
+      ]
+    }
+  },
+  {
+    "type": "merge",
+    "id": "MG-02",
+    "at": "2026-12-09",
+    "package": {
+      "id": "MH-02",
+      "booth": "Main",
+      "grams": 1800,
+      "check": "pending",
+      "components": [
+        { "source": "Board", "booth": "Main", "lot": "T1-B", "grams": 1100 },
+        { "source": "Board", "booth": "Main", "lot": "T3", "grams": 700 }
+      ]
+    }
+  },
+  {
+    "type": "pack-seal",
+    "id": "PackDesk-01",
+    "expected": 4
+  }
+]

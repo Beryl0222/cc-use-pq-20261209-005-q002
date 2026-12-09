@@ -19,6 +19,9 @@ import { language } from "./fields.js";
 import { compareSources,selectProofs } from "./crosscheck.js";
 
 import { productGroups } from "./categories.js";
+import {
+  intakePack,writePack,packReview,sealPackCards,verifyPackCards,comparePacking,
+} from "./packing.js";
 
 const commands={
   products:["request"],
@@ -38,10 +41,16 @@ const commands={
   inspect:["salvage"],
   compare:["widths"],
   encode:["entries","output"],
+  "pack-encode":["entries","output"],
+  pack:["instructions","salvage","output"],
+  "pack-compare":["instructions","widths"],
+  "pack-review":["instructions","request"],
+  "pack-seal":["instructions","request","output"],
+  "pack-verify":["instructions","certificate"],
   booth:["booth","date"],
-  review:["request"],
-  seal:["request","output"],
-  verify:["certificate"],
+  review:["request","instructions"],
+  seal:["request","output","instructions"],
+  verify:["certificate","instructions"],
   lot:["booth","source","lot"],
   locate:["from","to"],
   history:["booth","from","to"],
@@ -104,6 +113,11 @@ async function execute(command:Command,opts:Options){
     await save(opts.value("output"),output.bytes);
     return {bytes:output.bytes.length,receipts:output.receipts};
   }
+  if(command==="pack-encode"){
+    const output=writePack(await configuration(opts.value("entries"),12*1024*1024));
+    await save(opts.value("output"),output.bytes);
+    return {bytes:output.bytes.length,batches:output.batches};
+  }
   const file=opts.value("file");
   if(command==="compare"){
     const widths=opts.value("widths","1,83,4096").split(",").map(value=>{
@@ -118,9 +132,12 @@ async function execute(command:Command,opts:Options){
     }
     return {same:results.every(row=>row.fingerprint===results[0].fingerprint),results};
   }
-  const report=await intake(file,scope,opts.number("chunk",1,1024*1024,8192),
-    command==="inspect"&&opts.boolean("salvage"));
+  const salvageRead=(command==="inspect"||command==="pack")&&opts.boolean("salvage");
+  const report=await intake(file,scope,opts.number("chunk",1,1024*1024,8192),salvageRead);
   const ledger=report.ledger;
+  const packChunk=()=>opts.number("chunk",1,1024*1024,8192);
+  const loadPack=()=>intakePack(opts.value("instructions"),scope,packChunk(),
+    command==="pack"&&salvageRead,ledger);
   switch(command){
     case "tour": return plan(ledger,tour(await configuration(opts.value("tour"))));
     case "density": return density(ledger,{date:day(opts.value("date")),locale:language(opts.value("locale")),hall:opts.optional("hall")});
@@ -159,13 +176,65 @@ async function execute(command:Command,opts:Options){
     }
     case "products": return productGroups(ledger,request(await configuration(opts.value("request"))));
     case "inspect": return issueSummary(report);
-    case "review": return review(ledger,request(await configuration(opts.value("request"))));
-    case "seal":{
-      const cards=sealCards(report,request(await configuration(opts.value("request"))));
+    case "pack": {
+      const pack=await loadPack();
+      const result=pack.desk.report({
+        balanceDigest:pack.desk.balanceDigest(),
+        original:{digest:report.digest,length:report.length,failure:report.failure},
+        instructions:{digest:pack.digest,length:pack.length,failure:pack.failure},
+        read:pack.read,
+      });
+      if(opts.optional("output")) await save(opts.value("output"),pretty(result));
+      return result;
+    }
+    case "pack-compare": {
+      const widths=opts.value("widths","1,83,4096").split(",").map(value=>{
+        need(/^[1-9][0-9]{0,6}$/.test(value),"width",0,"读取宽度无效");
+        return count(Number(value),"width",1,1024*1024);
+      });
+      need(widths.length>=2&&widths.length<=6&&new Set(widths).size===widths.length,"widths",0,"指定两至六个不同读取宽度");
+      return comparePacking(opts.value("instructions"),scope,widths,ledger);
+    }
+    case "pack-review": {
+      const pack=await intakePack(opts.value("instructions"),scope,packChunk(),false,ledger);
+      return packReview(scope,pack.desk,request(await configuration(opts.value("request"))));
+    }
+    case "pack-seal": {
+      const pack=await intakePack(opts.value("instructions"),scope,packChunk(),false,ledger);
+      const cards=sealPackCards(report,pack,request(await configuration(opts.value("request"))));
       if(opts.optional("output")) await save(opts.value("output"),pretty(cards));
       return cards;
     }
-    case "verify": return verifyCards(report,await configuration(opts.value("certificate"),8*1024*1024));
+    case "pack-verify": {
+      const pack=await intakePack(opts.value("instructions"),scope,packChunk(),false,ledger);
+      const certificate=await configuration(opts.value("certificate"),8*1024*1024);
+      return verifyPackCards(report,pack,certificate);
+    }
+    case "review": {
+      const find=request(await configuration(opts.value("request")));
+      const instructions=opts.optional("instructions");
+      if(!instructions) return review(ledger,find);
+      const pack=await intakePack(instructions,scope,packChunk(),false,ledger);
+      return packReview(scope,pack.desk,find);
+    }
+    case "seal":{
+      const find=request(await configuration(opts.value("request")));
+      const instructions=opts.optional("instructions");
+      const cards=instructions
+        ? sealPackCards(report,await intakePack(instructions,scope,packChunk(),false,ledger),find)
+        : sealCards(report,find);
+      if(opts.optional("output")) await save(opts.value("output"),pretty(cards));
+      return cards;
+    }
+    case "verify": {
+      const certificate=await configuration(opts.value("certificate"),8*1024*1024);
+      if((certificate as {schema?:unknown}|null)?.schema===2){
+        const instructions=opts.value("instructions");
+        const pack=await intakePack(instructions,scope,packChunk(),false,ledger);
+        return verifyPackCards(report,pack,certificate);
+      }
+      return verifyCards(report,certificate);
+    }
     case "locate": return locate(report,{from:opts.number("from",0,report.length),to:opts.number("to",0,report.length)});
     case "lot":{
       const item=ledger.get(opts.id("source"),opts.id("booth"),opts.id("lot"));

@@ -99,6 +99,12 @@ export class Scope {
     need(this.sources.has(id),"source_unknown",at,"来件机构未登记");
   }
 
+  origin(id:string,at=0):Origin{
+    const row=this.origins.get(id);
+    need(row,"origin_unknown",at,"找不到登记的产区称谓");
+    return row;
+  }
+
   issued(source:string,booth:string,origin:string,at:string) {
     return this.permits.get(key(source,booth,origin))?.find(row=>row.from<=at&&at<row.until);
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync,spawnSync } from "node:child_process";
-import { readFile,appendFile } from "node:fs/promises";
+import { readFile,appendFile,writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporary } from "./support.js";
@@ -40,5 +40,56 @@ await temporary(async dir=>{
   const failed=spawnSync(process.execPath,[cli,"seal",...source,"--request","samples/request.json"],{encoding:"utf8"});
   assert.equal(failed.status,2);
   assert.equal(JSON.parse(failed.stderr).code,"truncated");
-  console.log("声明流、现场许可、签样复算、盘点、原件出处和坏尾诊断均通过");
+
+  // —— 展签台分装 / 合并办结：余额守恒、称谓核对、旧凭证可查、重传与分块一致 ——
+  const packSourceSeq=join(dir,"pack-source.seq");
+  const packSeq=join(dir,"pack.seq");
+  assert.equal(command("encode",...scope,"--entries","samples/pack-source.json","--output",packSourceSeq).receipts,2);
+  assert.equal(command("pack-encode",...scope,"--entries","samples/pack-entries.json","--output",packSeq).batches,1);
+  const packBase=["--scope","samples/scope.json","--file",packSourceSeq];
+  const packArgs=[...packBase,"--instructions",packSeq];
+  const settlement=command("pack",...packArgs);
+  assert.equal(settlement.packages.length,4);
+  const t1=settlement.nodes.find((n:any)=>n.key==="Board/Main/T1");
+  assert.deepEqual([t1.registered,t1.claimed,t1.movedOut,t1.available],[3000,1000,2000,0]);
+  const mh1=settlement.packages.find((p:any)=>p.id==="MH-01");
+  assert.equal(mh1.designation,"verified");
+  assert.deepEqual(mh1.components.map((c:any)=>[c.lot,c.grams,c.kind]),
+    [["T1-A",900,"package"],["T2",1200,"original"]]);
+  const mh2=settlement.packages.find((p:any)=>p.id==="MH-02");
+  assert.equal(mh2.designation,"checking");
+  assert.equal(mh2.labels,null);
+  assert.equal(command("pack-compare",...packArgs,"--widths","1,83,4096").same,true);
+  const packReview=command("pack-review",...packArgs,"--request","samples/pack-request.json","--chunk","1");
+  assert.deepEqual(packReview.passing.map((r:any)=>[r.lot,r.title,r.grams]),[["MH-01","山岚茶",2100]]);
+  assert.equal(packReview.hold.find((r:any)=>r.lot==="MH-02").status,"designation_pending");
+  const packProof=join(dir,"pack-proof");
+  const packCards=command("pack-seal",...packArgs,"--request","samples/pack-request.json","--output",packProof);
+  assert.equal(packCards.cards.length,1);
+  const packVerify=command("pack-verify",...packArgs,"--certificate",packProof);
+  assert.equal(packVerify.valid,true);
+  // 第一场已领展签对应的原始来件，旧 review/seal/verify 路径照旧可用。
+  const legacy=command("review",...packBase,"--request","samples/pack-request.json");
+  assert.equal(legacy.passing.length,3);
+  const oldProof=join(dir,"old-proof");
+  command("seal",...packBase,"--request","samples/pack-request.json","--output",oldProof);
+  assert.equal(command("verify",...packBase,"--certificate",oldProof).valid,true);
+  // 同一分装说明重新发送（整份拼接）：余额指纹不变，第二次只记 duplicate。
+  const dupSeq=join(dir,"pack-dup.seq");
+  await writeFile(dupSeq,Buffer.concat([await readFile(packSeq),await readFile(packSeq)]));
+  const dup=command("pack",...packBase,"--instructions",dupSeq);
+  assert.equal(dup.balanceDigest,settlement.balanceDigest);
+  assert.equal(dup.packages.length,4);
+  assert.deepEqual(dup.receipts.map((r:any)=>r.status),["accepted","duplicate"]);
+  // 坏尾：正式办结拒绝；salvage 仅诊断，已封口批次的余额与出处不变。
+  const badSeq=join(dir,"pack-bad.seq");
+  await writeFile(badSeq,Buffer.concat([await readFile(packSeq),Buffer.from("\x1e{\"type\":\"merge\",\"id\":\"X\"")]));
+  const packBad=spawnSync(process.execPath,[cli,"pack",...packBase,"--instructions",badSeq],{encoding:"utf8"});
+  assert.equal(packBad.status,2);
+  assert.equal(JSON.parse(packBad.stderr).code,"truncated");
+  const salvaged=command("pack",...packBase,"--instructions",badSeq,"--salvage","yes");
+  assert.equal(salvaged.instructions.failure.code,"truncated");
+  assert.equal(salvaged.packages.length,4);
+  assert.equal(salvaged.balanceDigest,settlement.balanceDigest);
+  console.log("声明流、现场许可、签样复算、盘点、原件出处、坏尾诊断，以及分装合并办结（余额守恒、称谓核对、旧签保留、重传幂等、分块一致）均通过");
 });
